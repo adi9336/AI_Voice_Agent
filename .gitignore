@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments & IDE
+.venv/
+.vscode/
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Downloaded model weights & runtime outputs
+models/
+logs/
+data/uploads/

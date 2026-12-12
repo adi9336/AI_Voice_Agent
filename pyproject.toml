@@ -1,0 +1,40 @@
+[project]
+name = "voice-agent-lab"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.16.0",
+    "fastapi>=0.167.0",
+    "faster-whisper>=1.2.1",
+    "google-genai>=3.9.0",
+    "httpx>=0.29.0",
+    "huggingface-hub>=2.7.0",
+    "kokoro-onnx>=0.6.1",
+    "numpy>=2.5.5",
+    "openai>=3.66.0",
+    "pydantic>=2.14.4",
+    "pypdf>=7.3.1",
+    "pytest>=9.2.0",
+    "python-dotenv>=1.2.4",
+    "torch>=2.11.0",
+    "transformers>=5.27.1",
+    "uvicorn[standard]>=0.56.0",
+    "websockets>=17.4",
+]
+
+[project.scripts]
+voice-agent-lab = "voice_agent_lab:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }

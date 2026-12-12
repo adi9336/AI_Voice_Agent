@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Voice Agent Lab — Speculative RAG &amp; Voice Console</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel2: #0f1520;
+      --border: #233047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --purple: #a78bfa;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.45;
+    }
+    .container { max-width: 1220px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.3rem; font-weight: 600; }
+    .subtitle { color: var(--muted); font-size: 0.86rem; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #1e293b;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .badge.connected { color: var(--green); border-color: rgba(52, 211, 153, 0.4); }
+    .badge.listening { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); }
+    .badge.thinking { color: var(--purple); border-color: rgba(167, 139, 250, 0.4); }
+    .badge.speaking { color: var(--accent); border-color: rgba(56, 189, 248, 0.4); }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 900px) {
+      .config-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    }
+    .field label {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .field-row { display: flex; gap: 6px; }
+    select, input {
+      width: 100%;
+      background: #1b2537;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+    }
+    button {
+      background: #1b2537;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 15px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+    button.ptt { background: #14532d; border-color: #34d399; font-weight: 600; min-width: 215px; }
+    button.ptt.active { background: #991b1b; border-color: var(--red); }
+    button.vad-toggle { min-width: 175px; font-weight: 600; }
+    button.vad-toggle.on { background: #14532d; border-color: #34d399; color: #dcfce7; }
+    .rag-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: #1e293b;
+      color: var(--muted);
+    }
+    .rag-pill.prefetch { background: rgba(52, 211, 153, 0.16); color: var(--green); }
+    .rag-pill.semantic_cache { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+    .rag-pill.vector_store { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+
+    .action-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .status-note { font-size: 0.84rem; color: var(--muted); margin-left: auto; }
+    .status-note.error { color: var(--red); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .card-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .card-value { font-size: 1.35rem; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .meter-bar { height: 5px; background: #1e293b; border-radius: 999px; margin-top: 7px; overflow: hidden; }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--green), var(--amber), var(--red));
+      transition: width 80ms linear;
+    }
+
+    .chat-box {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      min-height: 82px;
+      max-height: 210px;
+      overflow-y: auto;
+      font-size: 0.9rem;
+    }
+    .msg-user { color: var(--amber); margin-bottom: 4px; }
+    .msg-agent { color: var(--accent); margin-bottom: 10px; }
+
+    .table-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.74rem; text-transform: uppercase; }
+    td { font-variant-numeric: tabular-nums; }
+    td.wrap { white-space: normal; min-width: 220px; max-width: 340px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>AI Voice Agent Lab — Speculative RAG &amp; Voice Benchmarking</h1>
+        <div class="subtitle">Hands-Free Cascaded Streaming with Dual-Agent Semantic Cache, Partial-STT Pre-Fetch &amp; PDF Knowledge Bases</div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="gpuBadge" class="badge">Checking GPU...</span>
+        <span id="kbBadge" class="badge">KB: Off</span>
+        <span id="connBadge" class="badge">Disconnected</span>
+        <span id="stateBadge" class="badge">Idle</span>
+      </div>
+    </header>
+
+    <div class="panel">
+      <div class="config-grid">
+        <div class="field">
+          <label>Pipeline Architecture</label>
+          <select id="archSelect">
+            <option value="cascaded-streaming" selected>Cascaded Streaming (Sentence Overlap)</option>
+            <option value="cascaded-sequential">Cascaded Sequential (Naive Baseline)</option>
+            <option value="echo">Phase 1: Echo Loopback</option>
+            <option value="tone">Phase 1: 523 Hz Tone</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>STT Backend &amp; Model</label>
+          <div class="field-row">
+            <select id="sttBackend" style="width:45%;">
+              <option value="faster-whisper" selected>faster-whisper</option>
+              <option value="deepgram">deepgram</option>
+              <option value="groq">groq</option>
+              <option value="openai">openai</option>
+            </select>
+            <input id="sttModel" value="base.en" placeholder="tiny.en / base.en / large-v3-turbo" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>LLM Backend &amp; Model</label>
+          <div class="field-row">
+            <select id="llmBackend" style="width:45%;">
+              <option value="local-transformers" selected>local-gpu</option>
+              <option value="ollama">ollama</option>
+              <option value="groq">groq</option>
+              <option value="gemini">gemini</option>
+              <option value="openai">openai</option>
+            </select>
+            <input id="llmModel" value="Qwen/Qwen2.5-1.5B-Instruct" placeholder="model id" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>TTS Backend &amp; Voice</label>
+          <div class="field-row">
+            <select id="ttsBackend" style="width:48%;">
+              <option value="kokoro-onnx" selected>kokoro-onnx</option>
+              <option value="elevenlabs">elevenlabs</option>
+              <option value="groq">groq (orpheus)</option>
+              <option value="openai">openai</option>
+              <option value="tone">tone</option>
+            </select>
+            <input id="ttsVoice" value="af_heart" placeholder="af_heart / coral" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>RAG Technique</label>
+          <select id="ragMode">
+            <option value="hybrid" selected>Hybrid Speculative (Local + Cache + Partial-STT)</option>
+            <option value="hybrid-gemini">Hybrid Speculative (Gemini 256d + Partial-STT)</option>
+            <option value="baseline-gemini">Traditional RAG (Gemini 256d, No Cache/Prefetch)</option>
+            <option value="full-kb">Full KB in Prompt (No RAG Retrieval)</option>
+            <option value="off">RAG Off (Plain LLM, No KB)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Knowledge Base PDF</label>
+          <div class="field-row">
+            <select id="kbPdfSelect" style="width:66%;">
+              <option value="">None (No PDF)</option>
+            </select>
+            <button id="uploadPdfBtn" type="button" style="width:34%; padding:8px 10px; font-size:0.82rem;">+ Upload PDF</button>
+            <input id="kbFileInput" type="file" accept=".pdf,application/pdf" style="display:none;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button id="connectBtn" class="primary">Connect &amp; Start Mic</button>
+        <button id="warmupBtn" disabled>Warmup Models</button>
+        <button id="vadBtn" class="vad-toggle" disabled>Hands-Free VAD: ON</button>
+        <button id="pttBtn" class="ptt" disabled>Hold to Talk (or Space)</button>
+        <button id="resetBtn" disabled>Reset Chat</button>
+        <span id="statusNote" class="status-note">Connect mic, click Warmup, then just speak naturally (Hands-Free VAD).</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-label">WebSocket RTT</div>
+        <div id="rttVal" class="card-value">— ms</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Mic Level</div>
+        <div id="dbfsVal" class="card-value">-96.0 dBFS</div>
+        <div class="meter-bar"><div id="dbfsFill" class="meter-fill"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Last STT / RAG</div>
+        <div id="sttVal" class="card-value">— ms</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Last LLM TTFT / TTFS</div>
+        <div id="llmVal" class="card-value">— ms</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Last TTS TTFB / RTF</div>
+        <div id="ttsVal" class="card-value">— ms</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Last E2E Latency</div>
+        <div id="e2eVal" class="card-value">— ms</div>
+      </div>
+    </div>
+
+    <div id="chatBox" class="chat-box">
+      <div style="color:var(--muted);">Live transcripts and streaming LLM tokens will appear here.</div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Turn</th>
+            <th>Architecture</th>
+            <th>Input</th>
+            <th>STT</th>
+            <th>RAG</th>
+            <th>LLM TTFT</th>
+            <th>LLM TTFS</th>
+            <th>tok/s</th>
+            <th>TTS TTFB</th>
+            <th>TTS RTF</th>
+            <th>E2E (ms)</th>
+            <th>Transcript &rarr; Response</th>
+          </tr>
+        </thead>
+        <tbody id="metricsBody">
+          <tr>
+            <td colspan="12" style="color: var(--muted); text-align: center; padding: 18px;">
+              No turns recorded yet.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const connectBtn = document.getElementById("connectBtn");
+    const warmupBtn = document.getElementById("warmupBtn");
+    const vadBtn = document.getElementById("vadBtn");
+    const pttBtn = document.getElementById("pttBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const statusNote = document.getElementById("statusNote");
+
+    const archSelect = document.getElementById("archSelect");
+    const sttBackend = document.getElementById("sttBackend");
+    const sttModel = document.getElementById("sttModel");
+    const llmBackend = document.getElementById("llmBackend");
+    const llmModel = document.getElementById("llmModel");
+    const ttsBackend = document.getElementById("ttsBackend");
+    const ttsVoice = document.getElementById("ttsVoice");
+    const ragMode = document.getElementById("ragMode");
+    const kbPdfSelect = document.getElementById("kbPdfSelect");
+    const uploadPdfBtn = document.getElementById("uploadPdfBtn");
+    const kbFileInput = document.getElementById("kbFileInput");
+
+    const gpuBadge = document.getElementById("gpuBadge");
+    const kbBadge = document.getElementById("kbBadge");
+    const connBadge = document.getElementById("connBadge");
+    const stateBadge = document.getElementById("stateBadge");
+
+    const rttVal = document.getElementById("rttVal");
+    const dbfsVal = document.getElementById("dbfsVal");
+    const dbfsFill = document.getElementById("dbfsFill");
+    const sttVal = document.getElementById("sttVal");
+    const llmVal = document.getElementById("llmVal");
+    const ttsVal = document.getElementById("ttsVal");
+    const e2eVal = document.getElementById("e2eVal");
+    const chatBox = document.getElementById("chatBox");
+    const metricsBody = document.getElementById("metricsBody");
+
+    const DEFAULT_MODELS = {
+      stt: {
+        "faster-whisper": "base.en",
+        deepgram: "nova-2",
+        groq: "whisper-large-v3-turbo",
+        openai: "gpt-4o-mini-transcribe",
+      },
+      llm: {
+        "local-transformers": "Qwen/Qwen2.5-1.5B-Instruct",
+        ollama: "llama3.2:3b",
+        groq: "openai/gpt-oss-20b",
+        gemini: "gemini-2.5-flash",
+        openai: "gpt-4o-mini",
+      },
+      tts: {
+        "kokoro-onnx": "af_heart",
+        elevenlabs: "george",
+        groq: "troy",
+        openai: "coral",
+        tone: "523hz",
+      },
+    };
+
+    let ws = null;
+    let audioCtx = null;
+    let mediaStream = null;
+    let captureNode = null;
+    let playerNode = null;
+    let pingTimer = null;
+    let talking = false;
+    let firstRow = true;
+    let activeAgentEl = null;
+    let configDirty = false;
+    let handsFreeVad = true;
+    let agentState = "idle";
+    let vadStartedTurn = false;
+    let vadSpeechFrames = 0;
+    let vadSilenceFrames = 0;
+    let vadTurnStartMs = 0;
+    let vadCooldownUntilMs = 0;
+
+    function fmt(v, suffix = "") {
+      return v === null || v === undefined ? "—" : `${v}${suffix}`;
+    }
+
+    function setBadge(el, text, cls) {
+      el.textContent = text;
+      el.className = "badge" + (cls ? ` ${cls}` : "");
+    }
+
+    function setNote(text, isError = false) {
+      statusNote.textContent = text;
+      statusNote.className = "status-note" + (isError ? " error" : "");
+    }
+
+    async function loadCapabilities() {
+      try {
+        const res = await fetch("/api/capabilities");
+        const data = await res.json();
+        if (data.cuda) {
+          setBadge(gpuBadge, `CUDA: ${data.gpu_name}`, "connected");
+        } else {
+          setBadge(gpuBadge, "CPU Mode", "");
+        }
+      } catch {
+        setBadge(gpuBadge, "GPU unknown", "");
+      }
+    }
+    loadCapabilities();
+
+    async function loadKbList(selectedPath = null) {
+      try {
+        const res = await fetch("/api/kb/list");
+        const data = await res.json();
+        const prev = selectedPath !== null ? selectedPath : (kbPdfSelect.value || data.default_kb || "");
+        kbPdfSelect.innerHTML = `<option value="">None (No PDF)</option>`;
+        for (const pdf of (data.pdfs || [])) {
+          const opt = document.createElement("option");
+          opt.value = pdf.path;
+          opt.textContent = `${pdf.name} (${pdf.size_kb} KB)`;
+          kbPdfSelect.appendChild(opt);
+        }
+        if (prev) {
+          kbPdfSelect.value = prev;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    loadKbList();
+
+    function pushConfig() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        type: "configure",
+        architecture: archSelect.value,
+        stt_backend: sttBackend.value,
+        stt_model: sttModel.value.trim(),
+        llm_backend: llmBackend.value,
+        llm_model: llmModel.value.trim(),
+        tts_backend: ttsBackend.value,
+        tts_voice: ttsVoice.value.trim(),
+        kb_pdf: kbPdfSelect.value,
+        rag_mode: ragMode.value,
+      }));
+    }
+
+    uploadPdfBtn.addEventListener("click", () => kbFileInput.click());
+    kbFileInput.addEventListener("change", async () => {
+      const file = kbFileInput.files && kbFileInput.files[0];
+      if (!file) return;
+      uploadPdfBtn.disabled = true;
+      setNote(`Uploading & indexing ${file.name}...`);
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await fetch(`/api/kb/upload?filename=${encodeURIComponent(file.name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/pdf" },
+          body: buf,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Upload failed");
+        }
+        await loadKbList(data.kb_pdf);
+        if (ragMode.value === "off") ragMode.value = "hybrid";
+        configDirty = true;
+        pushConfig();
+        setNote(`Loaded PDF: ${data.name} (${data.chunks} chunks).`);
+      } catch (err) {
+        setNote(`PDF upload error: ${err.message}`, true);
+      } finally {
+        uploadPdfBtn.disabled = false;
+        kbFileInput.value = "";
+      }
+    });
+
+    sttBackend.addEventListener("change", () => {
+      configDirty = true;
+      sttModel.value = DEFAULT_MODELS.stt[sttBackend.value] || "";
+      pushConfig();
+    });
+    llmBackend.addEventListener("change", () => {
+      configDirty = true;
+      llmModel.value = DEFAULT_MODELS.llm[llmBackend.value] || "";
+      pushConfig();
+    });
+    ttsBackend.addEventListener("change", () => {
+      configDirty = true;
+      ttsVoice.value = DEFAULT_MODELS.tts[ttsBackend.value] || "";
+      pushConfig();
+    });
+    [archSelect, sttModel, llmModel, ttsVoice, ragMode, kbPdfSelect].forEach((el) =>
+      el.addEventListener("change", () => {
+        configDirty = true;
+        if (el === kbPdfSelect && kbPdfSelect.value && ragMode.value === "off") {
+          ragMode.value = "hybrid";
+        }
+        pushConfig();
+      })
+    );
+
+    async function startSession() {
+      connectBtn.disabled = true;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/audio`);
+      ws.binaryType = "arraybuffer";
+
+      ws.onopen = async () => {
+        setBadge(connBadge, "Connected", "connected");
+        await setupAudio();
+        if (configDirty) {
+          pushConfig();
+        }
+        pttBtn.disabled = false;
+        vadBtn.disabled = false;
+        warmupBtn.disabled = false;
+        resetBtn.disabled = false;
+        connectBtn.textContent = "Disconnect";
+        connectBtn.disabled = false;
+        updateVadButton();
+        setNote("Ready. Hands-Free VAD is ON — click 'Warmup Models' then speak naturally.");
+
+        pingTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping", t_client: performance.now() }));
+          }
+        }, 1500);
+      };
+
+      ws.onmessage = (event) => {
+        if (event.data instanceof ArrayBuffer) {
+          if (playerNode) {
+            playerNode.port.postMessage(event.data, [event.data]);
+          }
+          return;
+        }
+        const msg = JSON.parse(event.data);
+        if (msg.type === "session_config" && msg.config && !configDirty) {
+          archSelect.value = msg.config.architecture || archSelect.value;
+          sttBackend.value = msg.config.stt_backend || sttBackend.value;
+          sttModel.value = msg.config.stt_model || sttModel.value;
+          llmBackend.value = msg.config.llm_backend || llmBackend.value;
+          llmModel.value = msg.config.llm_model || llmModel.value;
+          ttsBackend.value = msg.config.tts_backend || ttsBackend.value;
+          ttsVoice.value = msg.config.tts_voice || ttsVoice.value;
+          if (msg.config.kb_pdf) loadKbList(msg.config.kb_pdf);
+          if (msg.config.rag_mode) ragMode.value = msg.config.rag_mode;
+          updateKbBadge(msg.config.kb_pdf, msg.config.rag_mode);
+        } else if (msg.type === "config_updated" && msg.config) {
+          if (msg.config.rag_mode) ragMode.value = msg.config.rag_mode;
+          if (msg.config.kb_pdf !== undefined) {
+            updateKbBadge(msg.config.kb_pdf, msg.config.rag_mode);
+            setNote(msg.config.kb_pdf ? `KB active (${msg.config.rag_mode})` : "KB off");
+          }
+        } else if (msg.type === "pong" && typeof msg.t_client === "number") {
+          rttVal.textContent = `${(performance.now() - msg.t_client).toFixed(1)} ms`;
+        } else if (msg.type === "audio_telemetry") {
+          dbfsVal.textContent = `${msg.dbfs.toFixed(1)} dBFS`;
+          const pct = Math.max(0, Math.min(100, ((msg.dbfs + 60) / 60) * 100));
+          dbfsFill.style.width = `${pct}%`;
+        } else if (msg.type === "turn_state") {
+          agentState = msg.state;
+          if (msg.state === "idle") {
+            vadCooldownUntilMs = performance.now() + 750;
+          }
+          const label = msg.state.charAt(0).toUpperCase() + msg.state.slice(1);
+          setBadge(stateBadge, label, msg.state === "idle" ? "" : msg.state);
+        } else if (msg.type === "partial_transcript") {
+          setNote(`Partial STT: "${msg.text}"${msg.prefetch_fired ? " (RAG pre-fetch triggered)" : ""}`);
+        } else if (msg.type === "rag_context") {
+          setNote(`RAG: ${msg.source} in ${msg.latency_ms} ms (${msg.chunks} chunks)`);
+        } else if (msg.type === "warmup_started") {
+          warmupBtn.disabled = true;
+          setNote("Warming up STT / LLM / TTS models (first run downloads weights)...");
+        } else if (msg.type === "warmup_done") {
+          warmupBtn.disabled = false;
+          setNote(`Models warm in ${msg.elapsed_ms} ms (${msg.models.stt} | ${msg.models.llm} | ${msg.models.tts})`);
+        } else if (msg.type === "transcript") {
+          appendTranscript(msg.turn_id, msg.text);
+        } else if (msg.type === "llm_delta") {
+          appendLlmDelta(msg.delta);
+        } else if (msg.type === "turn_metrics") {
+          addMetricsRow(msg.metrics);
+        } else if (msg.type === "history_reset") {
+          chatBox.innerHTML = `<div style="color:var(--muted);">Conversation history cleared.</div>`;
+        } else if (msg.type === "error") {
+          warmupBtn.disabled = false;
+          setNote(`Error: ${msg.message}`, true);
+        }
+      };
+
+      ws.onclose = () => stopSession();
+    }
+
+    function appendTranscript(turnId, text) {
+      if (chatBox.children.length === 1 && chatBox.textContent.includes("will appear here")) {
+        chatBox.innerHTML = "";
+      }
+      const userDiv = document.createElement("div");
+      userDiv.className = "msg-user";
+      userDiv.textContent = `[#${turnId}] You: ${text || "(silence)"}`;
+      chatBox.appendChild(userDiv);
+
+      activeAgentEl = document.createElement("div");
+      activeAgentEl.className = "msg-agent";
+      activeAgentEl.textContent = `[#${turnId}] Agent: `;
+      chatBox.appendChild(activeAgentEl);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendLlmDelta(delta) {
+      if (activeAgentEl) {
+        activeAgentEl.textContent += delta;
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+    }
+
+    async function setupAudio() {
+      audioCtx = new AudioContext();
+      await audioCtx.audioWorklet.addModule("/static/audio-processor.js");
+
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+
+      const source = audioCtx.createMediaStreamSource(mediaStream);
+      captureNode = new AudioWorkletNode(audioCtx, "pcm-capture-processor", {
+        processorOptions: { targetRate: 16000, frameSamples: 512 },
+      });
+      captureNode.port.onmessage = (e) => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(e.data);
+          if (handsFreeVad) {
+            processVadFrame(e.data);
+          }
+        }
+      };
+
+      const silentSink = audioCtx.createGain();
+      silentSink.gain.value = 0;
+      source.connect(captureNode);
+      captureNode.connect(silentSink);
+      silentSink.connect(audioCtx.destination);
+
+      playerNode = new AudioWorkletNode(audioCtx, "pcm-player-processor", {
+        processorOptions: { sourceRate: 16000 },
+      });
+      playerNode.connect(audioCtx.destination);
+    }
+
+    function stopSession() {
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      if (ws && ws.readyState === WebSocket.OPEN) { ws.close(); }
+      ws = null;
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      if (audioCtx) { audioCtx.close(); audioCtx = null; }
+      captureNode = null;
+      playerNode = null;
+      talking = false;
+      vadStartedTurn = false;
+      vadSpeechFrames = 0;
+      vadSilenceFrames = 0;
+      agentState = "idle";
+      pttBtn.classList.remove("active");
+      vadBtn.classList.remove("on");
+      pttBtn.disabled = true;
+      vadBtn.disabled = true;
+      warmupBtn.disabled = true;
+      resetBtn.disabled = true;
+      connectBtn.textContent = "Connect & Start Mic";
+      connectBtn.disabled = false;
+      setBadge(connBadge, "Disconnected", "");
+      setBadge(kbBadge, "KB: Off", "");
+      setBadge(stateBadge, "Idle", "");
+    }
+
+    function updateKbBadge(kbPath, mode) {
+      if (!kbPath || mode === "off") {
+        setBadge(kbBadge, "KB: Off", "");
+        return;
+      }
+      const name = String(kbPath).split(/[\\/]/).pop();
+      setBadge(kbBadge, `KB: ${name} (${mode || "hybrid"})`, "connected");
+    }
+
+    function updateVadButton() {
+      vadBtn.textContent = handsFreeVad ? "Hands-Free VAD: ON" : "Hands-Free VAD: OFF";
+      vadBtn.classList.toggle("on", handsFreeVad);
+    }
+
+    function computeFrameRms(buffer) {
+      const samples = new Int16Array(buffer);
+      if (samples.length === 0) return 0;
+      let sumSq = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const s = samples[i] / 32768.0;
+        sumSq += s * s;
+      }
+      return Math.sqrt(sumSq / samples.length);
+    }
+
+    function processVadFrame(buffer) {
+      const now = performance.now();
+      const rms = computeFrameRms(buffer);
+      if (!talking) {
+        if (agentState !== "idle" || now < vadCooldownUntilMs) {
+          vadSpeechFrames = 0;
+          return;
+        }
+        if (rms >= 0.022) {
+          vadSpeechFrames += 1;
+          if (vadSpeechFrames >= 4) {
+            vadStartedTurn = true;
+            vadSilenceFrames = 0;
+            vadTurnStartMs = now;
+            startTalk();
+          }
+        } else {
+          vadSpeechFrames = 0;
+        }
+      } else if (vadStartedTurn) {
+        if (rms < 0.015) {
+          vadSilenceFrames += 1;
+          if (vadSilenceFrames >= 22 && (now - vadTurnStartMs) >= 500) {
+            endTalk();
+          }
+        } else {
+          vadSilenceFrames = 0;
+        }
+      }
+    }
+
+    function startTalk() {
+      if (!ws || ws.readyState !== WebSocket.OPEN || talking) return;
+      talking = true;
+      pttBtn.classList.add("active");
+      pttBtn.textContent = vadStartedTurn ? "Listening (Auto-VAD)..." : "Listening... Release to Send";
+      if (playerNode) playerNode.port.postMessage({ type: "clear" });
+      ws.send(JSON.stringify({ type: "utterance_start" }));
+    }
+
+    function endTalk() {
+      if (!ws || ws.readyState !== WebSocket.OPEN || !talking) return;
+      talking = false;
+      vadStartedTurn = false;
+      vadSpeechFrames = 0;
+      vadSilenceFrames = 0;
+      pttBtn.classList.remove("active");
+      pttBtn.textContent = "Hold to Talk (or Space)";
+      ws.send(JSON.stringify({ type: "utterance_end" }));
+    }
+
+    function addMetricsRow(m) {
+      if (firstRow) {
+        metricsBody.innerHTML = "";
+        firstRow = false;
+      }
+      const ragLabel = m.rag_source
+        ? `${m.rag_mode ? m.rag_mode + ":" : ""}${m.rag_source} (${fmt(m.rag_ms, " ms")})`
+        : (m.rag_mode || "—");
+      const pillCls = m.rag_source ? `rag-pill ${m.rag_source}` : "rag-pill";
+      const ragCellHtml = `<span class="${pillCls}">${ragLabel}</span>`;
+      sttVal.textContent = m.rag_source ? `${fmt(m.stt_ms, " ms")} / ${fmt(m.rag_ms, " ms")}` : fmt(m.stt_ms, " ms");
+      llmVal.textContent = m.llm_ttft_ms !== null ? `${m.llm_ttft_ms} / ${fmt(m.llm_ttfs_ms)} ms` : "—";
+      ttsVal.textContent = m.tts_ttfb_ms !== null ? `${m.tts_ttfb_ms} ms (${fmt(m.tts_rtf)})` : "—";
+      if (m.e2e_voice_latency_ms !== null && m.e2e_voice_latency_ms !== undefined) {
+        e2eVal.textContent = `${m.e2e_voice_latency_ms} ms`;
+      }
+
+      const tr = document.createElement("tr");
+      const snippet = m.transcript
+        ? `${m.transcript} -> ${m.response_text}`
+        : (m.response_text || "—");
+      tr.innerHTML = `
+        <td>#${m.turn_id}</td>
+        <td>${m.architecture}</td>
+        <td>${fmt(m.input_audio_ms, " ms")}</td>
+        <td>${fmt(m.stt_ms, " ms")}</td>
+        <td>${ragCellHtml}</td>
+        <td>${fmt(m.llm_ttft_ms, " ms")}</td>
+        <td>${fmt(m.llm_ttfs_ms, " ms")}</td>
+        <td>${fmt(m.llm_tokens_per_sec)}</td>
+        <td>${fmt(m.tts_ttfb_ms, " ms")}</td>
+        <td>${fmt(m.tts_rtf)}</td>
+        <td><strong>${fmt(m.e2e_voice_latency_ms, " ms")}</strong></td>
+        <td class="wrap"></td>
+      `;
+      tr.querySelector("td.wrap").textContent = snippet;
+      metricsBody.prepend(tr);
+    }
+
+    connectBtn.addEventListener("click", () => (ws ? stopSession() : startSession()));
+    vadBtn.addEventListener("click", () => {
+      handsFreeVad = !handsFreeVad;
+      if (!handsFreeVad && talking && vadStartedTurn) {
+        endTalk();
+      }
+      updateVadButton();
+      setNote(handsFreeVad ? "Hands-Free VAD ON — speak naturally." : "Hands-Free VAD OFF — hold button or Space to talk.");
+    });
+    warmupBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        pushConfig();
+        ws.send(JSON.stringify({ type: "warmup" }));
+      }
+    });
+    resetBtn.addEventListener("click", () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "reset_history" }));
+      }
+    });
+
+    pttBtn.addEventListener("mousedown", startTalk);
+    pttBtn.addEventListener("mouseup", endTalk);
+    pttBtn.addEventListener("mouseleave", endTalk);
+    pttBtn.addEventListener("touchstart", (e) => { e.preventDefault(); startTalk(); });
+    pttBtn.addEventListener("touchend", (e) => { e.preventDefault(); endTalk(); });
+
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement.tagName;
+      if (e.code === "Space" && !e.repeat && tag !== "SELECT" && tag !== "INPUT") {
+        e.preventDefault();
+        startTalk();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space" && talking) {
+        e.preventDefault();
+        endTalk();
+      }
+    });
+  </script>
+</body>
+</html>
